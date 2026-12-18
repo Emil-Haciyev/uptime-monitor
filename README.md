@@ -1,5 +1,7 @@
 # Uptime Monitor
 
+**[See the live status page](https://emil-haciyev.github.io/uptime-monitor/)**
+
 Checks websites about every 10 minutes, sends a Telegram alert when one goes down or recovers, and publishes a public status page. It runs entirely on GitHub Actions and GitHub Pages, so there is no server to pay for or look after.
 
 ![Status page](docs/screenshot.png)
