@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site status</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..700&display=swap">
+<style>
+:root {
+  --paper: #e9eef2; --ink: #14263b; --soft: #506176; --line: #bfcad5;
+  --up: #0d6650; --down: #b3261e; --wait: #44566b; --none: #cfd8e0;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--paper); color: var(--ink); font: 16px/1.5 Archivo, "Segoe UI", system-ui, sans-serif; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-inline: clamp(20px, 5vw, 48px); }
+
+/* The whole band is the status light. */
+header { background: var(--wait); color: #fff; padding-block: clamp(48px, 11vw, 120px) 28px; }
+body[data-state="up"] header { background: var(--up); }
+body[data-state="down"] header { background: var(--down); }
+h1 { font-size: clamp(2.5rem, 9vw, 6rem); font-stretch: 78%; font-weight: 650; line-height: .98; letter-spacing: -.02em; max-width: 14ch; text-wrap: balance; }
+#updated { margin-top: clamp(28px, 6vw, 64px); }
+
+.site { display: grid; grid-template-columns: minmax(200px, 1fr) 2.4fr; gap: 20px 48px; padding-block: 36px; border-bottom: 1px solid var(--line); }
+h2 { font-size: 1.375rem; font-weight: 650; line-height: 1.25; }
+a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--line); overflow-wrap: anywhere; }
+a:hover { text-decoration-color: currentColor; }
+a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.state { margin-top: 14px; font-weight: 600; color: var(--up); }
+.site.down .state { color: var(--down); }
+.note { color: var(--soft); font-size: .9375rem; }
+.row { display: flex; justify-content: space-between; gap: 16px; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.row span { color: var(--soft); }
+svg { display: block; width: 100%; height: 72px; margin: 8px 0 22px; overflow: visible; }
+.trace { fill: none; stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.gap { fill: var(--down); shape-rendering: crispEdges; }
+.days { display: flex; gap: 2px; height: 22px; margin-top: 8px; }
+.days i { flex: 1; background: var(--none); }
+.days .ok { background: var(--up); }
+.days .bad { background: var(--down); }
+footer { padding-block: 28px 56px; }
+@media (max-width: 720px) { .site { grid-template-columns: 1fr; } .days { gap: 1px; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1 id="headline">Loading status</h1>
+  <p id="updated"></p>
+</div></header>
+<main class="wrap" id="sites"></main>
+<footer class="wrap note">Each site is checked about every 10 minutes. A failure counts after three tries in a row.</footer>
+
+<script>
+const SVG = "http://www.w3.org/2000/svg";
+const MINUTE = 60000, DAY = 86400000;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function ago(iso) {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(iso)) / MINUTE));
+  const [value, unit] = minutes < 60 ? [minutes, "minute"]
+    : minutes < 2880 ? [Math.round(minutes / 60), "hour"]
+    : [Math.round(minutes / 1440), "day"];
+  return `${value} ${unit}${value === 1 ? "" : "s"}`;
+}
+
+// Response time over the last 24 hours. Failed checks are solid red blocks.
+function trace(checks) {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 1000 72");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("role", "img");
+  const failed = checks.filter(c => !c.ok).length;
+  svg.setAttribute("aria-label", `Response time in the last 24 hours, ${failed} failed of ${checks.length} checks`);
+  const end = Date.now(), top = Math.max(...checks.map(c => c.ms || 0), 1);
+  const x = c => 1000 * (1 - (end - new Date(c.t)) / DAY);
+  let path = "", drawing = false;
+  for (const c of checks) {
+    const px = x(c);
+    if (px < 0) continue;
+    if (c.ok) {
+      const point = `${px.toFixed(1)} ${(68 - 62 * c.ms / top).toFixed(1)}`;
+      path += drawing ? `L${point}` : `M${point}h.1`;
+    } else {
+      const block = document.createElementNS(SVG, "rect");
+      for (const [k, v] of Object.entries({ x: px - 3.5, y: 0, width: 7.2, height: 72, class: "gap" })) block.setAttribute(k, v);
+      svg.append(block);
+    }
+    drawing = c.ok;
+  }
+  const line = document.createElementNS(SVG, "path");
+  line.setAttribute("d", path);
+  line.setAttribute("class", "trace");
+  svg.append(line);
+  return svg;
+}
+
+function dayStrip(days) {
+  const strip = el("div", "days");
+  strip.setAttribute("aria-hidden", "true"); // the percentage above says the same
+  for (let i = 89; i >= 0; i--) {
+    const key = new Date(Date.now() - i * DAY).toISOString().slice(0, 10);
+    const day = days[key];
+    const bar = el("i", day ? (day.failed ? "bad" : "ok") : "");
+    bar.title = day ? `${key}: ${day.failed} of ${day.checks} checks failed` : `${key}: no data`;
+    strip.append(bar);
+  }
+  return strip;
+}
+
+function row(label, value) {
+  const node = el("div", "row");
+  node.append(el("span", "", label), el("b", "", value));
+  return node;
+}
+
+function siteRow(site) {
+  const section = el("section", `site ${site.status}`);
+  const about = el("div");
+  const link = el("a", "", site.url.replace(/^https?:\/\//, ""));
+  link.href = site.url;
+  about.append(el("h2", "", site.name), link,
+    el("p", "state", `${site.status === "up" ? "Up" : "Down"} for ${ago(site.since)}`));
+  if (site.error) about.append(el("p", "note", site.error));
+
+  const recent = site.checks.filter(c => c.ok && Date.now() - new Date(c.t) < DAY);
+  const average = recent.length ? `${Math.round(recent.reduce((sum, c) => sum + c.ms, 0) / recent.length)} ms average` : "No data";
+  const totals = Object.values(site.days).reduce((sum, d) => [sum[0] + d.checks, sum[1] + d.failed], [0, 0]);
+  // Round down, so that a site with any failure never shows 100%.
+  const uptime = Math.floor(10000 * (totals[0] - totals[1]) / totals[0]) / 100;
+  const charts = el("div");
+  charts.append(row("Response time, last 24 hours", average), trace(site.checks),
+    row("Uptime, last 90 days", `${uptime}%`), dayStrip(site.days));
+  section.append(about, charts);
+  return section;
+}
+
+async function load() {
+  const headline = document.getElementById("headline");
+  const updated = document.getElementById("updated");
+  try {
+    const response = await fetch("status.json", { cache: "no-store" });
+    if (!response.ok) throw new Error(response.status);
+    const data = await response.json();
+    const down = data.sites.filter(s => s.status === "down");
+    const stale = Date.now() - new Date(data.updated) > 120 * MINUTE;
+    document.body.dataset.state = stale ? "" : down.length ? "down" : "up";
+    headline.textContent = stale ? "Checks have stopped running"
+      : down.length === 0 ? "All sites are up"
+      : down.length === 1 ? `${down[0].name} is down`
+      : `${down.length} of ${data.sites.length} sites are down`;
+    updated.textContent = `Last checked ${ago(data.updated)} ago`;
+    // Sites that are down come first.
+    const sorted = [...data.sites].sort((a, b) => (a.status === "up") - (b.status === "up"));
+    document.getElementById("sites").replaceChildren(...sorted.map(siteRow));
+  } catch {
+    document.body.dataset.state = "";
+    headline.textContent = "Status could not be loaded";
+    updated.textContent = "Check your connection. This page tries again every minute.";
+  }
+}
+load();
+setInterval(load, MINUTE);
+</script>
+</body>
+</html>

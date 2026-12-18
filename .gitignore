@@ -1,0 +1,11 @@
+# Secrets never go to GitHub
+.env
+
+# Generated while running
+data/
+_site/
+
+# Python
+__pycache__/
+.pytest_cache/
+.venv/
