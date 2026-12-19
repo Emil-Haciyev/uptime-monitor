@@ -51,7 +51,7 @@ footer { padding-block: 28px 56px; }
   <p id="updated"></p>
 </div></header>
 <main class="wrap" id="sites"></main>
-<footer class="wrap note">Each site is checked about every 10 minutes. A failure counts after three tries in a row.</footer>
+<footer class="wrap note">Checks are scheduled every 10 minutes, but GitHub can delay them when it is busy. A failure counts after three tries in a row.</footer>
 
 <script>
 const SVG = "http://www.w3.org/2000/svg";
@@ -151,12 +151,16 @@ async function load() {
     if (!response.ok) throw new Error(response.status);
     const data = await response.json();
     const down = data.sites.filter(s => s.status === "down");
-    const stale = Date.now() - new Date(data.updated) > 120 * MINUTE;
+    const age = Date.now() - new Date(data.updated);
+    const stale = age > DAY;
+    // GitHub often delays scheduled runs, so do not claim "now" for an older check.
+    const late = age > 60 * MINUTE;
+    const [is, are, when] = late ? ["was", "were", " at the last check"] : ["is", "are", ""];
     document.body.dataset.state = stale ? "" : down.length ? "down" : "up";
     headline.textContent = stale ? "Checks have stopped running"
-      : down.length === 0 ? "All sites are up"
-      : down.length === 1 ? `${down[0].name} is down`
-      : `${down.length} of ${data.sites.length} sites are down`;
+      : down.length === 0 ? `All sites ${are} up${when}`
+      : down.length === 1 ? `${down[0].name} ${is} down${when}`
+      : `${down.length} of ${data.sites.length} sites ${are} down${when}`;
     updated.textContent = `Last checked ${ago(data.updated)} ago`;
     // Sites that are down come first.
     const sorted = [...data.sites].sort((a, b) => (a.status === "up") - (b.status === "up"));

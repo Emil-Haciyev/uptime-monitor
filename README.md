@@ -2,7 +2,7 @@
 
 **[See the live status page](https://emil-haciyev.github.io/uptime-monitor/)**
 
-Checks websites about every 10 minutes, sends a Telegram alert when one goes down or recovers, and publishes a public status page. It runs entirely on GitHub Actions and GitHub Pages, so there is no server to pay for or look after.
+Checks websites on a schedule, sends a Telegram alert when one goes down or recovers, and publishes a public status page. It runs entirely on GitHub Actions and GitHub Pages, so there is no server to pay for or look after.
 
 ![Status page](docs/screenshot.png)
 
@@ -56,4 +56,4 @@ python -m pytest           # run the tests
 
 ## Limits
 
-GitHub can start scheduled runs late when it is busy, so this suits small sites and portfolios rather than services that need alerts within a minute. GitHub also pauses schedules in public repositories after 60 days without activity; one click in the Actions tab turns them back on.
+The workflow asks for a check every 10 minutes, but GitHub runs schedules on a best-effort basis: they can start late or be skipped, and a new repository can wait hours for its first one. This suits small sites and portfolios rather than services that need alerts within minutes. GitHub also pauses schedules in public repositories after 60 days without activity; one click in the Actions tab turns them back on.
